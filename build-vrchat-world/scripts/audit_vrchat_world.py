@@ -17,6 +17,11 @@ from typing import Any, Iterable
 SCHEMA_VERSION = 1
 EXCLUDED_DIRS = {"Library", "Temp", "Logs"}
 
+# Reviewed Open Beta pairs, not a minimum-version check. See references/unity6.md.
+UNITY6_EDITOR = "6000.0.67f1"
+UNITY6_SDKS = ("3.11.0-beta.1", "3.11.0-beta.2", "3.11.0-beta.3")
+WORLD_PACKAGES = ("com.vrchat.worlds", "com.vrchat.base")
+
 
 def normalize_relative(path: str | Path) -> str:
     return Path(path).as_posix().lstrip("./")
@@ -27,7 +32,7 @@ def is_excluded(relative_path: str | Path) -> bool:
 
 
 def read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8", errors="replace")
+    return path.read_text(encoding="utf-8-sig", errors="replace")
 
 
 def sha256_file(path: Path) -> str:
@@ -78,7 +83,7 @@ def parse_project_version(project: Path) -> dict[str, Any]:
 
     text = read_text(path)
     for key in ("m_EditorVersion", "m_EditorVersionWithRevision"):
-        match = re.search(rf"^{re.escape(key)}:\s*(.*?)\s*$", text, re.MULTILINE)
+        match = re.search(rf"^{re.escape(key)}:[ \t]*(.*)$", text, re.MULTILINE)
         if match:
             result[key] = match.group(1).strip()
     return result
@@ -101,13 +106,22 @@ def load_json(path: Path, relative: str, errors: list[str]) -> dict[str, Any] | 
     return value
 
 
-def package_versions(project: Path, errors: list[str]) -> dict[str, Any]:
+def package_versions(project: Path, errors: list[str], unity6: bool = False) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for relative in ("Packages/manifest.json", "Packages/vpm-manifest.json"):
         package_file: dict[str, Any] = {"file": file_record(project, relative)}
         data = load_json(project / relative, relative, errors)
-        dependencies = data.get("dependencies") if data else None
-        if isinstance(dependencies, dict):
+        sections = {"dependencies": "vrchatPackages"}
+        if unity6 and relative == "Packages/vpm-manifest.json":
+            sections["locked"] = "lockedPackages"
+        for section, field in sections.items():
+            if not data or section not in data:
+                continue
+            dependencies = data[section]
+            if not isinstance(dependencies, dict):
+                if unity6:
+                    errors.append(f"{relative}: {section} must be an object")
+                continue
             versions: dict[str, str] = {}
             for name, value in sorted(dependencies.items()):
                 package_name = str(name)
@@ -119,23 +133,88 @@ def package_versions(project: Path, errors: list[str]) -> dict[str, Any]:
                     versions[package_name] = value["version"]
                 else:
                     errors.append(
-                        f"{relative}: {package_name} has unsupported dependency shape"
+                        f"{relative}: {section}.{package_name} has unsupported dependency shape"
                     )
-            package_file["vrchatPackages"] = versions
+            package_file[field] = versions
         result[relative] = package_file
     return result
 
 
-def parse_build_settings(project: Path) -> dict[str, Any]:
+def check_unity6(
+    project: Path, version: dict[str, Any], packages: dict[str, Any], errors: list[str]
+) -> dict[str, Any]:
+    """Compare saved project metadata only. VPM requirements can be ranges."""
+    unverified: list[str] = []
+    editor = version.get("m_EditorVersion")
+    revision = version.get("m_EditorVersionWithRevision", "").split()
+    if not editor:
+        unverified.append("Missing m_EditorVersion in ProjectSettings/ProjectVersion.txt")
+    elif editor != UNITY6_EDITOR:
+        errors.append(f"Editor {editor} differs from the Unity 6 beta target {UNITY6_EDITOR}")
+    if editor and revision and revision[0] != editor:
+        errors.append("ProjectVersion.txt has conflicting Editor versions")
+
+    locked = packages["Packages/vpm-manifest.json"].get("lockedPackages", {})
+    installed: dict[str, str] = {}
+    resolved: dict[str, str] = {}
+    for name in WORLD_PACKAGES:
+        relative = f"Packages/{name}/package.json"
+        metadata = load_json(project / relative, relative, errors)
+        if metadata is not None:
+            local = metadata.get("version")
+            if metadata.get("name") != name or not isinstance(local, str) or not local:
+                errors.append(f"{relative}: expected {name} with a version")
+            else:
+                installed[name] = local
+        if name in locked and name in installed and locked[name] != installed[name]:
+            errors.append(f"{name}: VPM lock {locked[name]} conflicts with package {installed[name]}")
+            continue
+        actual = installed.get(name) or locked.get(name)
+        if not actual:
+            unverified.append(f"{name}: need VPM locked version or {relative}")
+            continue
+        resolved[name] = actual
+        for manifest, data in packages.items():
+            declared = data.get("vrchatPackages", {}).get(name, "")
+            if declared != actual and re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?", declared):
+                unverified.append(
+                    f"{manifest}: verify {name} declaration {declared} against resolved {actual}"
+                )
+        if re.fullmatch(r"3\.10\.\d+", actual):
+            errors.append(f"{name} {actual} targets Unity 2022.3")
+        elif actual not in UNITY6_SDKS:
+            unverified.append(f"{name} {actual}: check release notes for this unreviewed version")
+    if len(set(resolved.values())) > 1:
+        errors.append("VRChat Worlds and Base versions differ")
+
+    return {
+        "targetEditor": UNITY6_EDITOR,
+        "reviewedSdkVersions": list(UNITY6_SDKS),
+        "localPackages": installed,
+        "resolvedVersions": resolved,
+        "unverified": unverified,
+        "activeBuildProfile": "NOT_CHECKED",
+    }
+
+
+def parse_build_settings(project: Path, unity6: bool = False) -> dict[str, Any]:
     relative = "ProjectSettings/EditorBuildSettings.asset"
     result: dict[str, Any] = {"file": file_record(project, relative), "scenes": []}
+    if unity6:
+        result["sceneScope"] = "GLOBAL_ONLY"
     path = project / relative
     if not path.is_file():
         return result
 
     current: dict[str, Any] | None = None
+    in_scenes = False
     for raw_line in read_text(path).splitlines():
         line = raw_line.strip()
+        if unity6 and not in_scenes:
+            in_scenes = line == "m_Scenes:"
+            continue
+        if unity6 and line.startswith("m_"):
+            break
         if line.startswith("- enabled:"):
             if current is not None:
                 result["scenes"].append(current)
@@ -146,9 +225,9 @@ def parse_build_settings(project: Path) -> dict[str, Any]:
             current["guid"] = line.split(":", 1)[1].strip()
     if current is not None:
         result["scenes"].append(current)
-    result["scenes"] = sorted(
-        result["scenes"], key=lambda scene: (str(scene.get("path", "")), bool(scene.get("enabled")))
-    )
+    if not unity6:
+        # Keep the original snapshot ordering for existing consumers.
+        result["scenes"].sort(key=lambda scene: (scene.get("path", ""), scene["enabled"]))
     result["scenePaths"] = [
         scene["path"] for scene in result["scenes"] if isinstance(scene.get("path"), str)
     ]
@@ -182,10 +261,20 @@ def unique_paths(paths: Iterable[str]) -> list[str]:
     return sorted({normalize_relative(path) for path in paths})
 
 
-def build_audit(project: Path) -> dict[str, Any]:
+def build_audit(project: Path, unity6: bool = False) -> dict[str, Any]:
     errors: list[str] = []
-    build_settings = parse_build_settings(project)
-    vrchat_packages = package_versions(project, errors)
+    version = parse_project_version(project)
+    build_settings = parse_build_settings(project, unity6)
+    vrchat_packages = package_versions(project, errors, unity6)
+    extra: dict[str, Any] = {}
+    extra_paths: list[str] = []
+    status = "PASS"
+    if unity6:
+        check = check_unity6(project, version, vrchat_packages, errors)
+        extra["unity6"] = check
+        extra_paths = [f"Packages/{name}/package.json" for name in WORLD_PACKAGES]
+        if check["unverified"]:
+            status = "BLOCKED"
     scene_paths = [
         path for path in build_settings.get("scenePaths", []) if isinstance(path, str)
     ]
@@ -196,6 +285,7 @@ def build_audit(project: Path) -> dict[str, Any]:
             "ProjectSettings/EditorBuildSettings.asset",
             "Packages/manifest.json",
             "Packages/vpm-manifest.json",
+            *extra_paths,
             *scene_paths,
         ]
     )
@@ -205,11 +295,12 @@ def build_audit(project: Path) -> dict[str, Any]:
         if not is_excluded(path)
     ]
     return {
-        "status": "FAIL" if errors else "PASS",
+        **extra,
+        "status": "FAIL" if errors else status,
         "errors": sorted(errors),
         "schemaVersion": SCHEMA_VERSION,
         "project": str(project),
-        "projectVersion": parse_project_version(project),
+        "projectVersion": version,
         "vrchatPackages": vrchat_packages,
         "buildSettings": build_settings,
         "agentsAndScenes": {
@@ -224,6 +315,14 @@ def build_audit(project: Path) -> dict[str, Any]:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, type=Path, help="VRChat project directory")
+    parser.add_argument(
+        "--unity6",
+        action="store_true",
+        help=(
+            "Check saved Unity 6 Open Beta Editor and VRChat Worlds SDK versions. "
+            "Exit 1 for conflicts or unverified versions."
+        ),
+    )
     parser.add_argument(
         "--output",
         required=False,
@@ -240,15 +339,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"project directory does not exist: {project}", file=sys.stderr)
         return 2
 
-    payload = json.dumps(
-        build_audit(project), ensure_ascii=False, indent=2, sort_keys=True
-    ) + "\n"
+    audit = build_audit(project, unity6=args.unity6)
+    payload = json.dumps(audit, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if args.output is not None and str(args.output) != "-":
         output = args.output.expanduser().resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(payload, encoding="utf-8", newline="\n")
+        with output.open("w", encoding="utf-8", newline="\n") as stream:
+            stream.write(payload)
     sys.stdout.write(payload)
-    return 0
+    return 1 if args.unity6 and audit["status"] != "PASS" else 0
 
 
 if __name__ == "__main__":

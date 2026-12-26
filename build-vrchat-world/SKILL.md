@@ -1,16 +1,38 @@
 ---
 name: build-vrchat-world
-description: Safely implement, diagnose, and repair Unity VRChat Worlds projects with scoped source and scene workflows, generated content handling, and feature-specific references; use when Unity project work is in scope.
+description: Implement, diagnose, repair, or migrate VRChat Worlds projects in Unity. Includes Unity 6 Open Beta version checks, Upgrade Wizard follow-up, UdonSharp, and scoped Editor operations through Unity Pipeline or MCP.
 ---
 
 # Build VRChat World
 
 Use this skill for Unity implementation, diagnosis, or repair. Use design-modular-vrchat-world only when module boundaries, ownership, or interfaces need definition or revision. When those boundaries are already clear, start here for a bounded local task. For uncertain coordinate frames or import orientation, use coordinate-transform-audit before changing Unity transforms.
 
+## Unity 6
+
+For a Unity 6 target, migration, or Editor/SDK mismatch, use
+[the Unity 6 guide](references/unity6.md). Before opening a project or making
+version-dependent edits, match the saved Editor and resolved Worlds/Base versions to the intended
+SDK channel. Keep the Built-in Render Pipeline. Never infer SDK support from the
+VRChat client version, a Unity Hub suggestion, or the presence of the Unity CLI.
+
+Run the offline version check from this skill directory.
+
+```sh
+python3 scripts/audit_vrchat_world.py --project "/path/to/World" --unity6
+```
+
+This checks saved versions only. Resolve discrepancies before a dependent
+Editor action. Continue independent diagnosis without opening, upgrading, or
+uploading the project. A successful Unity 6 upload prevents future Unity 2022
+uploads to the same world.
+
+## Choose the operation
+
 Choose exactly one primary mode and use the lowest-risk mode that satisfies the request:
 
 - **Offline docs/authoring** - edit project documentation or authoring data that Unity does not need to import; skip Unity, MCP, compilation, scene checks, and result artifacts.
 - **Read-only diagnose** - inspect the live project and evidence; do not write, rebuild, save, or enter Play Mode.
+- **Requested Unity 6 migration** - verify a recoverable copy and the source project first. Follow the SDK migration path and check affected features in each migrated scene. A 2022 source is expected to fail the Unity 6 target check before migration.
 - **Fast source change** - edit bounded source files; let the normal editor refresh settle, then inspect relevant new errors and task-specific evidence.
 - **Lightweight scene patch** - invoke one explicitly authorized Apply entry point whose first step is a read-only Unity safety gate, then save once and emit one compact result.
 - **Requested runtime or release action** - perform only when the user explicitly asks for that operation.
@@ -50,7 +72,7 @@ Do not automatically upgrade an offline task, fast change, or lightweight patch 
 
 ### Lightweight scene patch
 
-- Use one explicit Apply entry point. Chat approval may authorize Codex to invoke that exact entry point through Unity MCP; the user does not need to click it manually.
+- Use one explicit Apply entry point. Scoped approval can authorize that entry point through the selected Unity Pipeline or MCP connection. Never dispatch the same mutation through both.
 - Begin Apply with a shared read-only gate: correct instance and scene, not playing or transitioning, not compiling or updating, no Prefab Stage, and no unsaved target-scene changes.
 - After the gate passes, modify only authorized targets, save once, run targeted static checks, and write one compact result. On gate failure, exit with zero side effects.
 - Do not split a routine patch into Preflight, Apply, and Static Acceptance menus by default. Keep runtime acceptance separate.
@@ -103,6 +125,8 @@ timeout/reconnect recovery. Read
 [references/generated-content-workflow.md](references/generated-content-workflow.md)
 for authoring/import/generation/Bake pipelines or generated TMP glyph atlases.
 
+For Unity CLI with a running Unity 6 Editor, follow
+[Unity Pipeline discovery](references/unity6.md#unity-pipeline).
 For Unity MCP instance selection and operation details, read
 [references/unity-mcp-workflow.md](references/unity-mcp-workflow.md) only when
 Unity MCP is actually used.

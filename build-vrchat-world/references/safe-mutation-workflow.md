@@ -2,7 +2,7 @@
 
 Use this reference when a Unity task touches serialized scenes, prefabs, generated
 programs, a dirty checkout, a persistent Apply tool, or an action that may outlive
-the MCP request.
+the Unity Pipeline or MCP request.
 
 ## Take over without destroying context
 

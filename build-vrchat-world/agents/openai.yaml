@@ -1,4 +1,4 @@
 interface:
   display_name: "Build VRChat World"
-  short_description: "Safely implement and repair VRChat world projects"
-  default_prompt: "Use $build-vrchat-world to make this VRChat world change with live-state checks, narrow ownership, and the smallest safe Unity workflow."
+  short_description: "Build, check and migrate VRChat worlds for Unity 6"
+  default_prompt: "Use $build-vrchat-world to check the Unity 6 Editor and VRChat SDK versions for this world and identify any migration steps still needed."

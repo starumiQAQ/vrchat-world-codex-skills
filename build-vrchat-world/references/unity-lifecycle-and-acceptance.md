@@ -4,6 +4,11 @@ Use this reference for explicit Unity lifecycle control and layered VRChat world
 
 ## State and ownership
 
+- On Unity 6, verify the actual SDK target scene and platform. When a Unity player
+  build depends on the scene list, inspect the [active Build Profile](unity6.md#build-profiles)
+  in that Editor. Include any effective overrides in the build evidence.
+- For a requested Unity 6 upload, check the [one-way upload and SDK disclosure requirements](unity6.md#upload)
+  before changing remote metadata or starting the upload.
 - `SessionState` is for one editor session only. Do not use `EditorPrefs` for project workflow state.
 - State that must survive a domain reload or process restart belongs in a project-owned, inspectable file under the relevant artifact directory.
 - A project may have only one Play Mode owner at a time. A builder, acceptance runner, ClientSim session, or Build & Test helper must not start, stop, or preempt another owner's Play Mode.

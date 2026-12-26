@@ -14,6 +14,22 @@
 
 Unity/VRChat 项目的实现、诊断和修复入口。边界已明确时可直接使用；遵循项目规则，只在请求范围内做必要检查和修改。
 
+#### Unity 6 公开测试版
+
+截至 2026-12-26，[VRChat Unity 6 迁移指南](https://vrc-beta-docs.netlify.app/sdk/upgrade/unity-6000/)指定 `6000.0.67f1`。本分支覆盖 [Worlds SDK 3.11.0-beta.1 至 beta.3](https://vrc-beta-docs.netlify.app/releases/release-3-11-0/)，沿用内置渲染管线。[稳定版 3.10.7](https://creators.vrchat.com/releases/release-3-10-7/) 仍使用 Unity 2022.3。
+
+在仓库根目录执行只读检查，将路径换成包含 `ProjectSettings` 和 `Packages` 的项目根目录。
+
+```sh
+python3 build-vrchat-world/scripts/audit_vrchat_world.py --project "/path/to/World" --unity6
+```
+
+- `PASS` 仅表示项目记录的 Editor 和 Worlds、Base 版本符合已核对的组合。仍需在编辑器内确认编译、场景及运行表现。
+- `FAIL` 表示版本不符、记录冲突或清单错误。`BLOCKED` 表示缺少版本依据、依赖声明需核对或 SDK 版本尚未核对。两者均返回退出码 1。省略 `--unity6` 仍可获取原有快照。
+- 可直接询问 Codex「`$build-vrchat-world` 只读检查这个世界的 Unity 6 迁移情况，列出 Upgrade Wizard 之后还要人工核对的内容。」
+
+**迁移前保留完整副本。首次用 Unity 6 成功上传后，同一个世界 ID 无法再用 Unity 2022 上传。** 具体迁移步骤、物理与 TMP 检查、Build Profiles 和官方 Unity CLI 连接方式见[技能内的 Unity 6 指南](build-vrchat-world/references/unity6.md)。
+
 ### coordinate-transform-audit
 
 核对坐标系、轴向、角度、尺度和父级变换；适用于单个资产导入后旋转、镜像、偏移或比例异常，也适用于多坐标系换算。不要求模块化，也不授权导入素材或修改场景。
@@ -52,6 +68,7 @@ Unity/VRChat 项目的实现、诊断和修复入口。边界已明确时可直�
 - coordinate-transform-audit/：坐标与导入朝向审计
 - design-modular-vrchat-world/：模块与空间设计
 - docs/：技能说明及外部推荐
+- tests/：运行 `python3 -B -m unittest discover -s tests -v` 检查审计脚本，无需安装 Unity。
 
 这是可迁移的工作流包，不是完整的 VRChat 世界模板。使用时以目标项目的实时状态和项目规则为准。
 
