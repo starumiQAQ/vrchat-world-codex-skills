@@ -201,6 +201,29 @@ def check_unity6(
     }
 
 
+def decode_scene_path(raw: str) -> str:
+    """Read a one-line Unity YAML path, preserving plain paths verbatim."""
+    if len(raw) < 2:
+        return raw
+    if raw[0] == raw[-1] == "'":
+        path = raw[1:-1].replace("''", "'")
+    elif raw[0] == raw[-1] == '"':
+        # Unity 6 uses JSON-compatible Unicode escapes for e.g. Chinese names.
+        try:
+            path = json.loads(raw)
+            path.encode("utf-8")  # Reject an unpaired surrogate before reporting.
+        except (json.JSONDecodeError, UnicodeEncodeError):
+            return raw
+    else:
+        return raw
+    # Decoding must not turn a quoted value into an external file lookup.
+    if not path.startswith(("Assets/", "Packages/")) or "\\" in path or ".." in path.split("/"):
+        return raw
+    if any(ord(char) < 32 for char in path):
+        return raw
+    return path
+
+
 def parse_build_settings(project: Path) -> dict[str, Any]:
     relative = "ProjectSettings/EditorBuildSettings.asset"
     result: dict[str, Any] = {
@@ -226,7 +249,7 @@ def parse_build_settings(project: Path) -> dict[str, Any]:
                 result["scenes"].append(current)
             current = {"enabled": line.split(":", 1)[1].strip() == "1"}
         elif current is not None and line.startswith("path:"):
-            current["path"] = line.split(":", 1)[1].strip()
+            current["path"] = decode_scene_path(line.split(":", 1)[1].strip())
         elif current is not None and line.startswith("guid:"):
             current["guid"] = line.split(":", 1)[1].strip()
     if current is not None:

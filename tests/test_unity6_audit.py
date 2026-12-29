@@ -44,8 +44,8 @@ class Unity6AuditTests(unittest.TestCase):
         })
 
     def audit(self, expected, *args):
-        cmd = [sys.executable, str(SCRIPT), "--project", str(self.project), *args]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        cmd = [sys.executable, "-X", "utf8", str(SCRIPT), "--project", str(self.project), *args]
+        result = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=20)
         code = 0 if expected == "PASS" else 1
         self.assertEqual(result.returncode, code, result.stderr or result.stdout)
         report = json.loads(result.stdout)
@@ -75,6 +75,47 @@ class Unity6AuditTests(unittest.TestCase):
         self.assertEqual(settings["sceneScope"], "GLOBAL_ONLY")
         self.assertEqual(settings["scenePaths"], ["Assets/Start.unity", "Assets/Archive.unity"])
         self.assertEqual([item["enabled"] for item in settings["scenes"]], [True, False])
+
+    def test_unity6_escaped_chinese_scene_path(self):
+        self.editor()
+        self.lock()
+        # Unity 6000.0.67f1 serializes this name as a quoted scalar in the global list.
+        path = "Assets/Scenes/测试 大厅 Probe2.unity"
+        self.write(path, "scene\n")
+        self.write("ProjectSettings/EditorBuildSettings.asset", r"""EditorBuildSettings:
+  m_Scenes:
+  - enabled: 1
+    path: "Assets/Scenes/\u6D4B\u8BD5 \u5927\u5385 Probe2.unity"
+    guid: a9d9f57e60379834a9d8bc4b77933c3f
+  - enabled: 0
+    path: Assets/Scenes/VRCDefaultWorldScene.unity
+    guid: 5f75817dbaa6a63458a2a9159bc49e73
+  m_configObjects: {}
+""")
+        report = self.audit("PASS")
+        settings = report["buildSettings"]
+        self.assertEqual(settings["scenePaths"], [path, "Assets/Scenes/VRCDefaultWorldScene.unity"])
+        self.assertEqual([item["enabled"] for item in settings["scenes"]], [True, False])
+        scenes = {item["path"]: item["exists"] for item in report["agentsAndScenes"]["majorScenes"]}
+        self.assertTrue(scenes[path])
+        self.assertFalse(scenes["Assets/Scenes/VRCDefaultWorldScene.unity"])
+        record = next(row for row in report["coreFiles"] if row["path"] == path)
+        self.assertEqual(len(record["sha256"]), 64)
+
+    def test_single_quoted_scene_path_with_apostrophe(self):
+        self.editor()
+        self.lock()
+        path = "Assets/Scenes/Player's #1.unity"
+        self.write(path, "scene\n")
+        self.write("ProjectSettings/EditorBuildSettings.asset", """EditorBuildSettings:
+  m_Scenes:
+  - enabled: 1
+    path: 'Assets/Scenes/Player''s #1.unity'
+    guid: 1234
+""")
+        report = self.audit("PASS")
+        self.assertEqual(report["buildSettings"]["scenePaths"], [path])
+        self.assertEqual(report["agentsAndScenes"]["majorScenes"], [{"path": path, "exists": True}])
 
     def test_local_packages_and_report_do_not_modify_project(self):
         self.editor()
