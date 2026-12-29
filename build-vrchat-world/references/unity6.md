@@ -2,10 +2,10 @@
 
 ## Choose the target
 
-As checked on 2026-12-26, the [Unity 6 Open Beta](https://ask.vrchat.com/t/developer-update-19-november-2026/49409)
+This skill targets Unity 6 only. As checked on 2026-12-29, the [Unity 6 Open Beta](https://ask.vrchat.com/t/developer-update-19-november-2026/49409)
 uses **6000.0.67f1** with Worlds and Base **3.11.0-beta.1 through beta.3**
 and the **Built-in Render Pipeline**. The [stable SDK 3.10.7](https://creators.vrchat.com/releases/release-3-10-7/)
-still targets Unity 2022.3. An Editor upgrade alone cannot migrate that SDK.
+is a Unity 2022.3 migration input. An Editor upgrade alone cannot migrate that SDK.
 
 Check the [beta Editor pin](https://vrc-beta-docs.netlify.app/sdk/upgrade/current-unity-version/)
 and [SDK release notes](https://vrc-beta-docs.netlify.app/releases/release-3-11-0/)
@@ -18,14 +18,17 @@ evidence. Do not downgrade it to make the bundled check pass.
 - **Existing Unity 6 project** — Check saved versions and the selected live Editor
   before a version-dependent operation. For a local fix, inspect only the affected
   features below. Do not rerun the entire migration.
-- **Unity 2022 source** — Diagnose in the source version. Only an explicit
-  migration request proceeds to [Migration](#migration).
+- **Unity 2022 source** — Identify migration risks without changing the original.
+  Ongoing edits, builds and uploads in the old version are out of scope. Only
+  an explicit migration request proceeds to [Migration](#migration).
 
 ## Offline version check
 
-Run `python3 scripts/audit_vrchat_world.py --project "/path/to/World" --unity6`
-from the skill folder. This reads saved files without starting Unity. Omit
-`--output` for stdout only. If requested, save the report outside the project.
+Run `python3 scripts/audit_vrchat_world.py --project "/path/to/World" --summary`
+from the skill folder. The summary skips Git, scene inventory and file hashing.
+Omit `--summary` when those details matter. Both forms check the same Unity 6
+target without starting an Editor. For a requested report, use `--output` with
+a destination outside the project.
 
 | Result | Meaning | Next step |
 | --- | --- | --- |
@@ -38,7 +41,7 @@ ranges. The check flags differing literal versions and leaves range resolution
 to the package manager. Use `locked` in `Packages/vpm-manifest.json` and the
 packages' own `Packages/com.vrchat.{worlds,base}/package.json` files. A lock alone cannot
 prove installation, compilation, scene conversion, or upload readiness.
-Without `--unity6`, the original snapshot makes no compatibility decision.
+Schema 2 always enforces the version check. Older calls with `--unity6` still work.
 
 ## Migration
 
@@ -50,8 +53,8 @@ Treat the migration as a separate operation from testing or publishing.
    VCC backup ZIPs omit edits in `Udon`, `UdonSharp` and `VRChat Examples`.
    Keep the original intact. An exported `.unitypackage` is insufficient.
 2. With the working copy still on 2022.3.22f1, capture relevant Console and SDK Builder
-   findings, scene paths and a baseline for affected behavior or visuals. Resolve
-   blocking errors in scope. Verify third-party package support for the target.
+   findings, scene paths and a baseline for affected behavior or visuals. Flag
+   source blockers before conversion. Verify third-party package support for the target.
 3. Ensure the copy is closed and saved. Never close a user session without
    consent. Use a Unity 6-capable VCC and select **Migrate to Unity 6000** for
    that copy. Verify its path when VCC opens it. Installing an Editor in Hub

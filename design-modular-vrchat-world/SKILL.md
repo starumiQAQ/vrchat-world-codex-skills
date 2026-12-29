@@ -1,108 +1,60 @@
 ---
 name: design-modular-vrchat-world
-description: Define or revise functional module boundaries, ownership, and interfaces in Unity or VRChat worlds. Use when spatial decomposition is needed; skip routine local edits inside known boundaries and coordinate conversions.
+description: Design VRChat world modules, ownership and spatial interfaces for Unity 6. Use when boundaries need definition or revision. Skip local implementation and coordinate conversion.
 ---
 
 # Design Modular VRChat World
 
-Use this skill only when a task needs module boundaries, responsibilities, or interfaces defined or revised. For local work inside known boundaries, use build-vrchat-world directly. For coordinate-frame or import-angle analysis, use coordinate-transform-audit; that skill does not require modularization.
+Give the designer a layout players can navigate and the builder a way to
+check it. The implementation target is a VRChat world in Unity 6. Keep this
+work at the design level. Do not mutate a project, run Apply or enter Play Mode.
 
-Design those boundaries before implementation; do not jump from a natural-language request directly to GameObjects or world coordinates.
+## Match the requested scope
 
-After the design is clear, use build-vrchat-world only when implementation is in scope. This skill alone does not authorize Unity mutation.
+- **Quick** — For one module or connection, describe the relevant purpose,
+  users, local frame, bounds, entry, exit, sightline, interaction surface,
+  owner and implementation order. If the request concerns just one interface,
+  answer that part directly.
+- **Full** — For a new world, multiple interacting areas or a changed route,
+  trace player actions from arrival through choices, feedback and recovery.
+  Derive a module graph, module cards, spatial constraints, semantic hierarchy
+  and an integration plan. Identify unresolved decisions that affect the design.
 
-## Choose the output depth
+When a persistent plan is requested, adapt the
+[module plan template](assets/module-plan-template.md). Otherwise answer in
+the requested form. Use project names and separate proposed dimensions from
+measurements. If a dimension is missing, state the constraint it must satisfy.
 
-Use **Quick mode** when one small module needs a concise boundary or interface design. Produce only:
+## Resolve ownership and test the layout
 
-- purpose and users;
-- local frame and approximate bounds;
-- entry, exit, primary sightline, and interaction surface;
-- semantic hierarchy and implementation order.
+Use the [module model](references/module-model.md) to distinguish walking,
+doors, teleports, views and state dependencies. Identify both ends of a shared
+connection, its owner and the parts that move together. An edge can transmit
+state or provide a view without allowing travel.
 
-Use **Full mode** for a new world, three or more connected modules, broad spatial
-reorganization, or an unclear player journey. Produce:
+For [spatial checks](references/spatial-reasoning.md), reason in the relevant
+world, module, surface, camera or Canvas frame. Check the design from the
+player's approach. For a doorway between independently movable modules,
+compare both ports in one frame after placement. Thresholds should align,
+outward normals oppose, up axes agree and the usable route remain clear.
+Use project tolerances when available. A matching top-down outline alone
+cannot establish headroom, reach or visibility.
 
-- player journey;
-- module graph;
-- module cards;
-- ports, sightlines, placement surfaces, and constraints;
-- semantic Unity hierarchy;
-- graybox and per-module implementation order;
-- cross-module interfaces and open decisions.
+For [hierarchy changes](references/semantic-hierarchy.md), preserve existing
+roots, prefab links, runtime owners and serialized references. Keep the
+module's structure, colliders, interaction, presentation and anchors together.
+Preserve world transforms unless relocation is intentional. Keep only genuinely
+shared systems global.
 
-Do not create a persistent design document unless the user asks for one. When
-they do, copy and adapt [assets/module-plan-template.md](assets/module-plan-template.md).
+For broad changes, plan a graybox of the route and a functional slice of one
+module before repeating it. Walk each user role through connections and
+recovery paths on paper. Identify the observable check that would expose a
+bad placement or a broken state transition. Label untested assumptions.
 
-## Follow the design sequence
+## Implementation handoff
 
-### 1. Model the player journey
-
-Describe what each user role does from arrival to exit. Use actions and decisions,
-not object lists. Include recovery or return paths when they matter.
-
-### 2. Create the module graph
-
-Turn each distinct spatial responsibility into a module. Represent adjacency,
-visibility, physical travel, teleport, and state-only connections explicitly.
-
-A module should normally have one primary purpose. Split it when unrelated user
-roles, conflicting interaction rules, or different spatial conditions make it
-hard to explain as one place.
-
-### 3. Define module interfaces
-
-For each module, define its local frame, approximate bounds, ports, sightlines,
-interaction zones, placement surfaces, owned content, runtime owner, dependencies,
-and elements that must move together. Read
-[references/module-model.md](references/module-model.md) for the compact model.
-
-### 4. Design the semantic hierarchy
-
-Group objects by spatial and functional ownership, not only by component type.
-Keep structure, colliders, interaction, presentation, runtime bindings, and
-anchors under the module they serve. Put only genuinely cross-module systems at
-the world level. Read
-[references/semantic-hierarchy.md](references/semantic-hierarchy.md) when creating
-or reorganizing a hierarchy.
-
-### 5. Establish spatial constraints
-
-Keep world, module-local, surface-local, camera, and Canvas spaces explicit.
-Reason from bounds, forward direction, entries, exits, reach, clearance, and
-sightlines before choosing coordinates. Read
-[references/spatial-reasoning.md](references/spatial-reasoning.md) for spatial
-checks and anti-patterns.
-
-### 6. Plan implementation by module
-
-First assemble the complete world as low-detail modules. Then complete one module
-through structure, interaction, runtime ownership, and presentation before
-repeating the proven pattern elsewhere. Integrate cross-module connections last.
-
-Prefer this sequence:
-
-```text
-world module graph
-  -> module frames, bounds, and ports
-  -> whole-world graybox
-  -> one functional module slice
-  -> repeated module slices
-  -> cross-module integration
-  -> presentation and polish
-```
-
-## Preserve existing projects
-
-- Derive existing module names, owners, scene roots, prefabs, and coordinate frames from the live project.
-- Treat the suggested hierarchy as a fallback, not a mandatory migration target.
-- Preserve stable serialized references and established owners.
-- Do not reorganize merely for visual neatness; require a clearer ownership, movement, or maintenance boundary.
-- Move a semantic unit with its colliders, UI, interaction, anchors, and runtime bindings while preserving world transforms unless the design intentionally changes placement.
-
-## Hand off to implementation
-
-End an implementation-ready design with:
+Use the project's handoff format when one exists. Otherwise, for an
+implementation-ready plan, supply these fields.
 
 ```text
 Module in scope:
@@ -116,5 +68,5 @@ Graybox completion condition:
 Open decisions:
 ```
 
-Do not choose exact Unity mutation tools, run Apply, or enter runtime modes here.
-Pass this boundary to `build-vrchat-world`.
+Use `coordinate-transform-audit` for an unresolved frame conversion.
+Pass the boundary to `build-vrchat-world` only when implementation is requested.

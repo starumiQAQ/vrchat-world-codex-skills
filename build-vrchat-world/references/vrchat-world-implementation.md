@@ -2,7 +2,8 @@
 
 ## Technical Baseline Scene
 
-For jump or trap worlds, make a disposable baseline scene before the real level:
+For a requested jump or trap calibration scene, use a disposable Unity 6 scene.
+For a local fix, reuse relevant measurements from the existing level.
 
 - `PlayerMovementSettings` object with exposed fields for jump, walk, run, strafe, and gravity.
 - Optional height enforcer only when the design requires controlled eye height for measurement.
@@ -87,7 +88,7 @@ When generating scenes with editor scripts:
 - Unity Console has no relevant compile errors.
 - VRCSceneDescriptor has valid spawn(s) and `RespawnHeightY`.
 - Movement settings explicitly set jump above zero.
-- All player-triggered scripts guard local player.
+- Local-only player effects guard the local player. Roster or multiplayer callbacks still receive the players they track.
 - Kill triggers are thick and below course pits.
 - `RespawnHeightY` is lower than kill trigger bottoms.
 - Floors remain on a player-collidable layer such as Default or Environment.

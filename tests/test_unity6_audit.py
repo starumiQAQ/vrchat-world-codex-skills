@@ -43,12 +43,10 @@ class Unity6AuditTests(unittest.TestCase):
             "locked": {WORLDS: {"version": worlds}, BASE: {"version": base}},
         })
 
-    def audit(self, expected, *args, strict=True):
+    def audit(self, expected, *args):
         cmd = [sys.executable, str(SCRIPT), "--project", str(self.project), *args]
-        if strict:
-            cmd.append("--unity6")
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
-        code = 1 if strict and expected != "PASS" else 0
+        code = 0 if expected == "PASS" else 1
         self.assertEqual(result.returncode, code, result.stderr or result.stdout)
         report = json.loads(result.stdout)
         self.assertEqual(report["status"], expected, report)
@@ -164,13 +162,37 @@ class Unity6AuditTests(unittest.TestCase):
                 self.write(VPM, data)
                 self.assertTrue(self.audit("FAIL")["errors"])
 
-    def test_original_snapshot_remains_opt_in_for_version_checks(self):
+    def test_legacy_project_cannot_pass_in_any_mode(self):
         self.editor("2022.3.22f1")
         self.lock("3.10.7", "3.10.7")
-        report = self.audit("PASS", strict=False)
-        self.assertNotIn("unity6", report)
-        self.assertNotIn("lockedPackages", report["vrchatPackages"][VPM])
-        self.assertNotIn("sceneScope", report["buildSettings"])
+        for flags in [(), ("--summary",), ("--unity6",), ("--summary", "--unity6")]:
+            with self.subTest(flags=flags):
+                report = self.audit("FAIL", *flags)
+                self.assertEqual(report["unity6"]["targetEditor"], EDITOR)
+                self.assertEqual(report["projectVersion"]["m_EditorVersion"], "2022.3.22f1")
+
+    def test_explicit_unity6_is_compatible_with_new_default(self):
+        self.editor()
+        self.lock()
+        self.assertEqual(self.audit("PASS", "--unity6"), self.audit("PASS"))
+
+    def test_summary_preserves_version_evidence_without_the_scene_inventory(self):
+        self.editor()
+        for status, sdk in [("PASS", SDK), ("BLOCKED", "3.11.0-beta.99"), ("FAIL", "3.10.7")]:
+            with self.subTest(status=status):
+                self.lock(sdk, sdk)
+                full = self.audit(status)
+                summary = self.audit(status, "--summary")
+                for field in ("status", "errors", "unity6", "project", "schemaVersion"):
+                    self.assertEqual(summary[field], full[field])
+                self.assertEqual(summary["schemaVersion"], 2)
+                self.assertEqual(summary["unity6"]["scope"], "SAVED_VERSIONS_ONLY")
+                self.assertEqual(summary["projectVersion"]["m_EditorVersion"], EDITOR)
+                self.assertEqual(summary["vrchatPackages"][VPM]["lockedPackages"][BASE], sdk)
+                for field in ("coreFiles", "git", "buildSettings", "agentsAndScenes"):
+                    self.assertNotIn(field, summary)
+                self.assertNotIn("file", summary["projectVersion"])
+                self.assertNotIn("file", summary["vrchatPackages"][VPM])
 
 
 if __name__ == "__main__":

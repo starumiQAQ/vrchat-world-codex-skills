@@ -1,0 +1,4 @@
+interface:
+  display_name: "Coordinate Transform Audit"
+  short_description: "Check Unity 6 import axes, scale and orientation"
+  default_prompt: "Use $coordinate-transform-audit to check this Unity 6 import for offset, reflection or scale errors and identify what the anchors can verify."
